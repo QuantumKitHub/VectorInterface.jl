@@ -53,6 +53,14 @@ _ismutable(v::MinimalVec) = _ismutable(typeof(v))
 
 scalartype(::Type{<:MinimalVec{M, V}}) where {M, V} = scalartype(V)
 
+Base.similar(m::MinimalVec{M}, args...) where {M} = MinimalVec{M}(similar(m.vec, args...))
+Base.view(m::MinimalVec, args...) = view(m.vec, args...)
+Base.length(m::MinimalVec) = length(m.vec)
+Base.size(m::MinimalVec) = (length(m.vec),)
+Base.ndims(::Type{<:MinimalVec}) = 1
+Base.collect(m::MinimalVec{M}) where {M} = MinimalVec{M}(collect(m.vec))
+Base.getindex(v::MinimalVec, args...) = getindex(v.vec, args...)
+
 function zerovector(v::MinimalVec, S::Type{<:Number})
     return MinimalVec{_ismutable(v)}(zerovector(v.vec, S))
 end
@@ -107,4 +115,4 @@ function add!!(y::MinimalVec, x::MinimalVec, α::Number, β::Number)
 end
 
 inner(x::MinimalVec, y::MinimalVec) = inner(x.vec, y.vec)
-LinearAlgebra.norm(x::MinimalVec) = LinearAlgebra.norm(x.vec)
+innernorm(x::MinimalVec) = innernorm(x.vec)
