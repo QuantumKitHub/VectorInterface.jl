@@ -60,9 +60,6 @@ Base.isless(x::Scalar, y::Scalar) = _fusedcmp(isless, x, y)
 Base.:<(x::Scalar, y::Number) = _hostvalue(x) < y
 Base.:<(x::Number, y::Scalar) = x < _hostvalue(y)
 Base.:<(x::Scalar, y::Scalar) = _fusedcmp(<, x, y)
-Base.:>(x::Scalar, y::Number) = _hostvalue(x) > y
-Base.:>(x::Number, y::Scalar) = x > _hostvalue(y)
-Base.:>(x::Scalar, y::Scalar) = _fusedcmp(>, x, y)
 Base.copyto!(s::Scalar, v) = (s.a .= v; return s)
 
 Base.broadcastable(s::Scalar) = s.a
