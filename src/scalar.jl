@@ -20,8 +20,6 @@ scalartype(::Type{Scalar{T, A}}) where {T, A} = T
 
 Base.setindex!(s::Scalar{T, A}, v::T) where {T <: Number, A} = fill!(s.a, v)
 
-Base.promote(::Type{T}, s::Scalar{T}) where {T} = s
-
 for op in (Symbol(*), Symbol(/), Symbol(-), Symbol(+))
     @eval Base.$op(s1::Scalar, s2::Scalar) = Scalar(broadcast($op, s1.a, s2.a))
     @eval Base.$op(s::Scalar, α::Number) = Scalar(broadcast($op, s.a, α))
