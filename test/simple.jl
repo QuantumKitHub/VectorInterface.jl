@@ -1,6 +1,7 @@
 using VectorInterface
 using Test
 using TestExtras
+using LinearAlgebra: qr
 
 deepcollect(x) = vcat(map(deepcollect, x)...)
 deepcollect(x::Number) = x
@@ -177,4 +178,169 @@ end
     α, β = randn(ComplexF64, 2)
     s2 = @constinferred inner(scale(x, α), scale(y, β))
     @test s2 ≈ inner(α * deepcollect(x), β * deepcollect(y))
+end
+
+@testset "project!! and unproject!!" begin
+    n = 4
+    for T in (Float64, ComplexF64)
+        xT = randn(T, 3, 3, 3)
+        Q = Matrix(qr(randn(T, length(xT), n)).Q)
+        b = OrthonormalBasis([reshape(Q[:, i], size(xT)) for i in 1:n])
+        ref = [inner(b[i], xT) for i in 1:n]
+
+        c = @constinferred project!!(zeros(T, n), b, xT)
+        @test c ≈ ref
+        α, β = randn(T, 2)
+        c0 = randn(T, n)
+        c = project!!(copy(c0), b, xT, α, β)
+        @test c ≈ β .* c0 .+ α .* ref
+        c = project!!(fill(T(NaN), n), b, xT, α, false)
+        @test !any(isnan, c)
+        @test c ≈ α .* ref
+        r = 2:3
+        c = project!!(zeros(T, length(r)), b, xT, true, false, r)
+        @test c ≈ ref[r]
+        @test project!!(zeros(T, 0), b, xT, true, false, 1:0) == zeros(T, 0)
+        @test_throws DimensionMismatch project!!(zeros(T, n - 1), b, xT)
+
+        coeffs = randn(T, n)
+        yref = sum(coeffs[i] * b[i] for i in 1:n)
+        y = @constinferred unproject!!(zerovector(xT), b, coeffs)
+        @test y ≈ yref
+        y0 = randn(T, size(xT))
+        y = unproject!!(copy(y0), b, coeffs, α, β)
+        @test y ≈ β .* y0 .+ α .* yref
+        ynan = fill(T(NaN), size(xT))
+        y = unproject!!(ynan, b, coeffs, α, false)
+        @test !any(isnan, y)
+        @test y ≈ α .* yref
+        y = unproject!!(zerovector(xT), b, coeffs[r], true, false, r)
+        @test y ≈ sum(coeffs[j] * b[i] for (j, i) in zip(r, r))
+        y = unproject!!(copy(y0), b, zeros(T, 0), true, β, 1:0)
+        @test y ≈ β .* y0
+        @test_throws DimensionMismatch unproject!!(zerovector(xT), b, coeffs[1:(n - 1)])
+
+        @test b * coeffs ≈ yref
+
+        @test unproject!!(zerovector(xT), b, project!!(zeros(T, n), b, yref)) ≈ yref
+        @test project!!(zeros(T, n), b, unproject!!(zerovector(xT), b, coeffs)) ≈ coeffs
+    end
+end
+
+@testset "project!! and unproject!! (multithreaded)" begin
+    # Non-BLAS element types bypass the BLAS methods, so these hit the threaded
+    # code paths in `project!!` (fallbacks.jl) and `unproject_linear_multithreaded!`.
+    # With n = 32 the unproject kernel uses blocks of 128 entries, so m = 1001 gives
+    # several blocks per thread and a ragged final block.
+    nthreads = Threads.nthreads()
+    if nthreads == 1
+        @warn "Julia started with one thread; multithreaded project!!/unproject!! code paths are not tested"
+    end
+    n = 32
+    sz = (7, 11, 13) # m = 1001
+    r = 3:2:29
+    old_nthreads = VectorInterface.get_num_threads()
+    try
+        for T in (BigFloat, Complex{BigFloat})
+            xT = randn(T, sz)
+            b = [randn(T, sz) for _ in 1:n]
+            coeffs = randn(T, n)
+            y0 = randn(T, sz)
+            c0 = randn(T, n)
+            α, β = randn(T, 2)
+
+            run_all() = (
+                project!!(zeros(T, n), b, xT),
+                project!!(copy(c0), b, xT, α, β),
+                project!!(fill(T(NaN), length(r)), b, xT, α, false, r),
+                unproject!!(zerovector(xT), b, coeffs),
+                unproject!!(copy(y0), b, coeffs, α, β),
+                unproject!!(fill(T(NaN), sz), b, coeffs[1:length(r)], α, false, r),
+                unproject!!(copy(y0), b, zeros(T, 0), true, β, 1:0),
+            )
+
+            VectorInterface.set_num_threads(1)
+            single = run_all()
+            VectorInterface.set_num_threads(nthreads)
+            @test VectorInterface.get_num_threads() == nthreads
+            multi = run_all()
+
+            ref_proj = [inner(b[i], xT) for i in 1:n]
+            ref_unproj = sum(coeffs[i] * b[i] for i in 1:n)
+            ref_unproj_r = sum(coeffs[j] * b[i] for (j, i) in enumerate(r))
+            refs = (
+                ref_proj,
+                β .* c0 .+ α .* ref_proj,
+                α .* ref_proj[r],
+                ref_unproj,
+                β .* y0 .+ α .* ref_unproj,
+                α .* ref_unproj_r,
+                β .* y0,
+            )
+            for (s, m, ref) in zip(single, multi, refs)
+                @test !any(isnan, m)
+                @test m ≈ ref
+                @test m ≈ s
+            end
+
+            # mixed element types also miss the BLAS methods
+            yF = unproject!!(zeros(Float64, sz), map(v -> Float64.(real(v)), b), Float32.(real(coeffs)))
+            @test yF ≈ Float64.(sum(Float32.(real(coeffs[i])) * real(b[i]) for i in 1:n))
+            cF = project!!(zeros(Float32, n), map(v -> Float64.(real(v)), b), Float64.(real(xT)))
+            @test cF ≈ Float32.([inner(real(b[i]), real(xT)) for i in 1:n])
+
+            @test_throws DimensionMismatch unproject!!(zerovector(xT), b, coeffs[1:(n - 1)])
+            @test_throws DimensionMismatch unproject!!(zeros(T, length(xT) - 1), b, coeffs)
+            @test_throws DimensionMismatch project!!(zeros(T, n - 1), b, xT)
+        end
+    finally
+        VectorInterface.set_num_threads(old_nthreads)
+    end
+end
+
+@testset "rank1update!" begin
+    n = 4
+    for T in (Float64, ComplexF64)
+        xT = randn(T, 3, 3, 3)
+        b0 = [randn(T, size(xT)) for _ in 1:n]
+        v = randn(T, size(xT))
+        c = randn(T, n)
+
+        b = OrthonormalBasis(deepcopy(b0))
+        b′ = @constinferred rank1update!(b, v, c)
+        @test b′ === b
+        for i in 1:n
+            @test b[i] ≈ b0[i] .+ v .* conj(c[i])
+        end
+
+        α, β = randn(T, 2)
+        b = OrthonormalBasis(deepcopy(b0))
+        rank1update!(b, v, c, α, β)
+        for i in 1:n
+            @test b[i] ≈ β .* b0[i] .+ α .* v .* conj(c[i])
+        end
+
+        b = OrthonormalBasis([fill(T(NaN), size(xT)) for _ in 1:n])
+        rank1update!(b, v, c, α, false)
+        for i in 1:n
+            @test !any(isnan, b[i])
+            @test b[i] ≈ α .* v .* conj(c[i])
+        end
+
+        r = 2:3
+        b = OrthonormalBasis(deepcopy(b0))
+        rank1update!(b, v, c[r], α, β, r)
+        for i in 1:n
+            if i in r
+                @test b[i] ≈ β .* b0[i] .+ α .* v .* conj(c[i])
+            else
+                @test b[i] == b0[i]
+            end
+        end
+        b = OrthonormalBasis(deepcopy(b0))
+        rank1update!(b, v, zeros(T, 0), α, β, 1:0)
+        @test all(b[i] == b0[i] for i in 1:n)
+
+        @test_throws DimensionMismatch rank1update!(OrthonormalBasis(deepcopy(b0)), v, randn(T, n + 1))
+    end
 end

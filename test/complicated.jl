@@ -180,3 +180,138 @@ end
     s2 = @constinferred inner(scale(x, α), scale(y, β))
     @test s2 ≈ inner(α * deepcollect(x), β * deepcollect(y))
 end
+
+@testset "project!! and unproject!!" begin
+    randx() = (
+        NamedTuple{(:x, :y)}.(collect(zip(randn(2, 2), rand(2, 2)))),
+        (randn(), randn(3), randn(2, 2)'), randn(), (view(randn(4, 4), 1:2, [1, 3, 4]),),
+    )
+    n = 3
+    b = OrthonormalBasis([randx() for _ in 1:n])
+    ref = [inner(deepcollect(b[i]), deepcollect(x)) for i in 1:n]
+
+    c = project!!(zeros(n), b, x)
+    @test c ≈ ref
+    α, β = randn(2)
+    c0 = randn(n)
+    c = project!!(copy(c0), b, x, α, β)
+    @test c ≈ β .* c0 .+ α .* ref
+    r = 2:3
+    c = project!!(zeros(length(r)), b, x, true, false, r)
+    @test c ≈ ref[r]
+    α, β = randn(ComplexF64, 2)
+    c0 = randn(ComplexF64, n)
+    c = project!!(copy(c0), b, x, α, β)
+    @test c ≈ β .* c0 .+ α .* ref
+    @test_throws DimensionMismatch project!!(zeros(n - 1), b, x)
+
+    coeffs = randn(n)
+    yref = sum(coeffs[i] .* deepcollect(b[i]) for i in 1:n)
+    z = unproject!!(zerovector(x), b, coeffs)
+    @test deepcollect(z) ≈ yref
+    α, β = randn(2)
+    z = unproject!!(deepcopy(y), b, coeffs, α, β)
+    @test deepcollect(z) ≈ β .* deepcollect(y) .+ α .* yref
+    z = unproject!!(deepcopy(nan_y), b, coeffs, α, false)
+    @test !any(isnan, deepcollect(z))
+    @test deepcollect(z) ≈ α .* yref
+    z = unproject!!(zerovector(x), b, coeffs[r], true, false, r)
+    @test deepcollect(z) ≈ sum(coeffs[i] .* deepcollect(b[i]) for i in r)
+    @test_throws DimensionMismatch unproject!!(zerovector(x), b, coeffs[1:(n - 1)])
+
+    coeffs = randn(ComplexF64, n)
+    z = unproject!!(zerovector(x), b, coeffs)
+    @test scalartype(z) == ComplexF64
+    @test deepcollect(z) ≈ sum(coeffs[i] .* deepcollect(b[i]) for i in 1:n)
+    @test deepcollect(b * coeffs) ≈ deepcollect(z)
+end
+
+@testset "rank1update!" begin
+    randx() = (
+        NamedTuple{(:x, :y)}.(collect(zip(randn(2, 2), rand(2, 2)))),
+        (randn(), randn(3), randn(2, 2)'), randn(), (view(randn(4, 4), 1:2, [1, 3, 4]),),
+    )
+    n = 3
+    b0 = [randx() for _ in 1:n]
+    c = randn(n)
+
+    b = OrthonormalBasis(deepcopy(b0))
+    @test rank1update!(b, x, c) === b
+    for i in 1:n
+        @test deepcollect(b[i]) ≈ deepcollect(b0[i]) .+ deepcollect(x) .* c[i]
+    end
+
+    α, β = randn(2)
+    b = OrthonormalBasis(deepcopy(b0))
+    rank1update!(b, x, c, α, β)
+    for i in 1:n
+        @test deepcollect(b[i]) ≈ β .* deepcollect(b0[i]) .+ α .* deepcollect(x) .* c[i]
+    end
+
+    b = OrthonormalBasis([deepcopy(nan_y) for _ in 1:n])
+    rank1update!(b, x, c, α, false)
+    for i in 1:n
+        @test !any(isnan, deepcollect(b[i]))
+        @test deepcollect(b[i]) ≈ α .* deepcollect(x) .* c[i]
+    end
+
+    r = 2:3
+    b = OrthonormalBasis(deepcopy(b0))
+    rank1update!(b, x, c[r], α, β, r)
+    for i in 1:n
+        if i in r
+            @test deepcollect(b[i]) ≈ β .* deepcollect(b0[i]) .+ α .* deepcollect(x) .* c[i]
+        else
+            @test deepcollect(b[i]) == deepcollect(b0[i])
+        end
+    end
+
+    @test_throws DimensionMismatch rank1update!(OrthonormalBasis(deepcopy(b0)), x, randn(n + 1))
+end
+
+@testset "rank1update! with non-strided arrays" begin
+    n = 3
+    for T in (Float64, ComplexF64)
+        for makearr in (() -> randn(T, 3, 3)', () -> view(randn(T, 4, 4), 1:3, [1, 3, 4]))
+            b0 = [makearr() for _ in 1:n]
+            v = makearr()
+            c = randn(T, n)
+            @test !(v isa VectorInterface.BLASVector)
+
+            b = OrthonormalBasis(deepcopy(b0))
+            @test rank1update!(b, v, c) === b
+            for i in 1:n
+                @test collect(b[i]) ≈ collect(b0[i]) .+ collect(v) .* conj(c[i])
+            end
+
+            α, β = randn(T, 2)
+            b = OrthonormalBasis(deepcopy(b0))
+            rank1update!(b, v, c, α, β)
+            for i in 1:n
+                @test collect(b[i]) ≈ β .* collect(b0[i]) .+ α .* collect(v) .* conj(c[i])
+            end
+
+            bnan = [makearr() for _ in 1:n]
+            foreach(bi -> fill!(bi, T(NaN)), bnan)
+            b = OrthonormalBasis(bnan)
+            rank1update!(b, v, c, α, false)
+            for i in 1:n
+                @test !any(isnan, b[i])
+                @test collect(b[i]) ≈ α .* collect(v) .* conj(c[i])
+            end
+
+            r = 2:3
+            b = OrthonormalBasis(deepcopy(b0))
+            rank1update!(b, v, c[r], α, β, r)
+            for i in 1:n
+                if i in r
+                    @test collect(b[i]) ≈ β .* collect(b0[i]) .+ α .* collect(v) .* conj(c[i])
+                else
+                    @test collect(b[i]) == collect(b0[i])
+                end
+            end
+
+            @test_throws DimensionMismatch rank1update!(OrthonormalBasis(deepcopy(b0)), v, randn(T, n + 1))
+        end
+    end
+end

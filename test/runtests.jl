@@ -20,4 +20,4 @@ if get(ENV, "BUILDKITE", "false") == "true"
     filter!(f, testsuite)
 end
 
-ParallelTestRunner.runtests(VectorInterface, args; testsuite)
+ParallelTestRunner.runtests(VectorInterface, args; testsuite, exeflags = ["--threads=2"])

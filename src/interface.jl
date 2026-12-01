@@ -147,3 +147,62 @@ add!!(y, x, α::Number) = add!!(y, x, α, One())
 Compute the inner product between `x` and `y`.
 """
 function inner end
+
+# Projections
+"""
+    project!!(y, b, x, [α::Number = 1, β::Number = 0, r = Base.OneTo(length(b))])
+
+For a given orthonormal basis `b`, compute the expansion coefficients `y` resulting from
+projecting the vector `x` onto the subspace spanned by `b`; more specifically this computes
+
+```
+    y[j] = β*y[j] + α * inner(b[r[j]], x)
+```
+
+for all ``j ∈ r``.
+"""
+function project!! end
+
+"""
+    unproject!!(y, b, x, [α::Number = 1, β::Number = 0, r = Base.OneTo(length(b))])
+
+For a given orthonormal basis `b`, reconstruct the vector-like object `y` that is defined by
+expansion coefficients with respect to the basis vectors in `b` in `x`; more specifically
+this computes
+
+```
+    y = β*y + α * sum(b[r[i]]*x[i] for i = 1:length(r))
+```
+"""
+
+function unproject!! end
+
+"""
+    rank1update!(b::OrthonormalBasis, y, x::AbstractVector,
+        [α::Number = 1, β::Number = 1, r = Base.OneTo(length(b))])
+
+Perform a rank 1 update of a basis `b`, i.e. update the basis vectors as
+
+```
+    b[r[i]] = β*b[r[i]] + α * y * conj(x[i])
+```
+
+It is the user's responsibility to make sure that the result is still an orthonormal basis.
+"""
+function rank1update! end
+
+"""
+    basistransform!(b::OrthonormalBasis, U::AbstractMatrix)
+
+Transform the orthonormal basis `b` by the matrix `U`. For `b` an orthonormal basis,
+the matrix `U` should be real orthogonal or complex unitary; it is up to the user to ensure
+this condition is satisfied. The new basis vectors are given by
+
+```
+    b[j] ← b[i] * U[i,j]
+```
+
+and are stored in `b`, so the old basis vectors are thrown away. Note that, by definition,
+the subspace spanned by these basis vectors is exactly the same.
+"""
+function basistransform! end
