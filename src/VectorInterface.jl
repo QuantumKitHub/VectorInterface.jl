@@ -3,6 +3,8 @@ module VectorInterface
 using LinearAlgebra: LinearAlgebra, norm, BlasFloat, mul!
 
 # General interface: export
+# TODO: should these be public rather than export
+# after 1.10 is no longer supported?
 export scalartype
 export zerovector, zerovector!, zerovector!!
 export scale, scale!, scale!!

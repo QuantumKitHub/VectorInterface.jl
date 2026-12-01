@@ -1,3 +1,10 @@
+"""
+    SplitRange(start, step, stop, innerlength, outerlength1, outerlength)
+
+Convenience struct to help split the work among the available threads for
+various kernels. Can be iterated over to generate sub-ranges to hand to each
+thread to work on. See also [`splitrange`](@ref).
+"""
 struct SplitRange
     start::Int
     step::Int
@@ -6,6 +13,14 @@ struct SplitRange
     outerlength1::Int
     outerlength::Int
 end
+
+"""
+    splitrange(r::OrdinalRange, n::Integer)
+
+Create a [`SplitRange`](@ref) for partitioning work among threads by
+splitting the range `r` into `n` chunks. Usually, `n` is the number of
+Julia thraeds.
+"""
 function splitrange(r::OrdinalRange, n::Integer)
     start = first(r)
     stp = step(r)

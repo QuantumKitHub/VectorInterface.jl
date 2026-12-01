@@ -27,10 +27,6 @@ Orthonormality of the vectors contained in an instance `b` of `OrthonormalBasis`
 (i.e. `all(inner(b[i],b[j]) == I[i,j] for i=1:length(b), j=1:length(b))`) is not checked when
 elements are added; it is up to the algorithm that constructs `b` to guarantee
 orthonormality.
-
-Finally, a linear combination of the vectors in `b::OrthonormalBasis` can be obtained by
-multiplying `b` with a `Vector{<:Number}` using `*` or `mul!` (if the output vector is
-already allocated).
 """
 struct OrthonormalBasis{T} <: Basis{T}
     basis::Vector{T}
