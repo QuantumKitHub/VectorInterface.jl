@@ -180,7 +180,7 @@ end
     @test s2 ≈ inner(α * deepcollect(x), β * deepcollect(y))
 end
 
-@testset "project!! and unproject!!" begin
+@testset "project! and unproject!!" begin
     n = 4
     for T in (Float64, ComplexF64)
         xT = randn(T, 3, 3, 3)
@@ -188,20 +188,20 @@ end
         b = OrthonormalBasis([reshape(Q[:, i], size(xT)) for i in 1:n])
         ref = [inner(b[i], xT) for i in 1:n]
 
-        c = @constinferred project!!(zeros(T, n), b, xT)
+        c = @constinferred project!(zeros(T, n), b, xT)
         @test c ≈ ref
         α, β = randn(T, 2)
         c0 = randn(T, n)
-        c = project!!(copy(c0), b, xT, α, β)
+        c = project!(copy(c0), b, xT, α, β)
         @test c ≈ β .* c0 .+ α .* ref
-        c = project!!(fill(T(NaN), n), b, xT, α, false)
+        c = project!(fill(T(NaN), n), b, xT, α, false)
         @test !any(isnan, c)
         @test c ≈ α .* ref
         r = 2:3
-        c = project!!(zeros(T, length(r)), b, xT, true, false, r)
+        c = project!(zeros(T, length(r)), b, xT, true, false, r)
         @test c ≈ ref[r]
-        @test project!!(zeros(T, 0), b, xT, true, false, 1:0) == zeros(T, 0)
-        @test_throws DimensionMismatch project!!(zeros(T, n - 1), b, xT)
+        @test project!(zeros(T, 0), b, xT, true, false, 1:0) == zeros(T, 0)
+        @test_throws DimensionMismatch project!(zeros(T, n - 1), b, xT)
 
         coeffs = randn(T, n)
         yref = sum(coeffs[i] * b[i] for i in 1:n)
@@ -222,19 +222,19 @@ end
 
         @test b * coeffs ≈ yref
 
-        @test unproject!!(zerovector(xT), b, project!!(zeros(T, n), b, yref)) ≈ yref
-        @test project!!(zeros(T, n), b, unproject!!(zerovector(xT), b, coeffs)) ≈ coeffs
+        @test unproject!!(zerovector(xT), b, project!(zeros(T, n), b, yref)) ≈ yref
+        @test project!(zeros(T, n), b, unproject!!(zerovector(xT), b, coeffs)) ≈ coeffs
     end
 end
 
-@testset "project!! and unproject!! (multithreaded)" begin
+@testset "project! and unproject!! (multithreaded)" begin
     # Non-BLAS element types bypass the BLAS methods, so these hit the threaded
-    # code paths in `project!!` (fallbacks.jl) and `unproject_linear_multithreaded!`.
+    # code paths in `project!` (fallbacks.jl) and `unproject_linear_multithreaded!`.
     # With n = 32 the unproject kernel uses blocks of 128 entries, so m = 1001 gives
     # several blocks per thread and a ragged final block.
     nthreads = Threads.nthreads()
     if nthreads == 1
-        @warn "Julia started with one thread; multithreaded project!!/unproject!! code paths are not tested"
+        @warn "Julia started with one thread; multithreaded project!/unproject!! code paths are not tested"
     end
     n = 32
     sz = (7, 11, 13) # m = 1001
@@ -250,9 +250,9 @@ end
             α, β = randn(T, 2)
 
             run_all() = (
-                project!!(zeros(T, n), b, xT),
-                project!!(copy(c0), b, xT, α, β),
-                project!!(fill(T(NaN), length(r)), b, xT, α, false, r),
+                project!(zeros(T, n), b, xT),
+                project!(copy(c0), b, xT, α, β),
+                project!(fill(T(NaN), length(r)), b, xT, α, false, r),
                 unproject!!(zerovector(xT), b, coeffs),
                 unproject!!(copy(y0), b, coeffs, α, β),
                 unproject!!(fill(T(NaN), sz), b, coeffs[1:length(r)], α, false, r),
@@ -286,12 +286,12 @@ end
             # mixed element types also miss the BLAS methods
             yF = unproject!!(zeros(Float64, sz), map(v -> Float64.(real(v)), b), Float32.(real(coeffs)))
             @test yF ≈ Float64.(sum(Float32.(real(coeffs[i])) * real(b[i]) for i in 1:n))
-            cF = project!!(zeros(Float32, n), map(v -> Float64.(real(v)), b), Float64.(real(xT)))
+            cF = project!(zeros(Float32, n), map(v -> Float64.(real(v)), b), Float64.(real(xT)))
             @test cF ≈ Float32.([inner(real(b[i]), real(xT)) for i in 1:n])
 
             @test_throws DimensionMismatch unproject!!(zerovector(xT), b, coeffs[1:(n - 1)])
             @test_throws DimensionMismatch unproject!!(zeros(T, length(xT) - 1), b, coeffs)
-            @test_throws DimensionMismatch project!!(zeros(T, n - 1), b, xT)
+            @test_throws DimensionMismatch project!(zeros(T, n - 1), b, xT)
         end
     finally
         VectorInterface.set_num_threads(old_nthreads)

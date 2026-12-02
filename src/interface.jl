@@ -150,7 +150,7 @@ function inner end
 
 # Projections
 """
-    project!!(y, b, x, [α::Number = 1, β::Number = 0, r = Base.OneTo(length(b))])
+    project!(y, b, x, [α::Number = 1, β::Number = 0, r = Base.OneTo(length(b))])
 
 For a given orthonormal basis `b`, compute the expansion coefficients `y` resulting from
 projecting the vector `x` onto the subspace spanned by `b`; more specifically this computes
@@ -161,7 +161,7 @@ projecting the vector `x` onto the subspace spanned by `b`; more specifically th
 
 for all ``j ∈ r``.
 """
-function project!! end
+function project! end
 
 """
     unproject!!(y, b, x, [α::Number = 1, β::Number = 0, r = Base.OneTo(length(b))])

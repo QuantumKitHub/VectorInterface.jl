@@ -127,23 +127,23 @@ end
 end
 
 
-@testset "project!! and unproject!!" begin
+@testset "project! and unproject!!" begin
     n = 3
     for T in (Float64, ComplexF64)
         xT = JLVector(randn(T, 6))
         b = OrthonormalBasis([JLVector(randn(T, 6)) for _ in 1:n])
         ref = [inner(deepcollect(b[i]), deepcollect(xT)) for i in 1:n]
 
-        c = project!!(zeros(T, n), b, xT)
+        c = project!(zeros(T, n), b, xT)
         @test c ≈ ref
         α, β = randn(T, 2)
         c0 = randn(T, n)
-        c = project!!(copy(c0), b, xT, α, β)
+        c = project!(copy(c0), b, xT, α, β)
         @test c ≈ β .* c0 .+ α .* ref
         r = 2:3
-        c = project!!(zeros(T, length(r)), b, xT, true, false, r)
+        c = project!(zeros(T, length(r)), b, xT, true, false, r)
         @test c ≈ ref[r]
-        @test_throws DimensionMismatch project!!(zeros(T, n - 1), b, xT)
+        @test_throws DimensionMismatch project!(zeros(T, n - 1), b, xT)
 
         coeffs = randn(T, n)
         yref = sum(coeffs[i] .* deepcollect(b[i]) for i in 1:n)

@@ -118,8 +118,8 @@ function inner(x::AbstractArray, y::AbstractArray)
     # this version is friendlier to GPU arrays with mixed element types
 end
 
-# project!!
-#----------
+# project!
+#---------
 const BLOCKSIZE = 4096
 
 function _basis_matrix(b, r, V::AbstractVector)
@@ -130,7 +130,7 @@ function _basis_matrix(b, r, V::AbstractVector)
     return Q
 end
 
-function project!!(y::BLASVector{T}, b, x::BLASVector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
+function project!(y::BLASVector{T}, b, x::BLASVector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
     length(y) == length(r) || throw(DimensionMismatch())
     isempty(r) && return y
     xv = vec(x)

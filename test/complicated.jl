@@ -181,7 +181,7 @@ end
     @test s2 ≈ inner(α * deepcollect(x), β * deepcollect(y))
 end
 
-@testset "project!! and unproject!!" begin
+@testset "project! and unproject!!" begin
     randx() = (
         NamedTuple{(:x, :y)}.(collect(zip(randn(2, 2), rand(2, 2)))),
         (randn(), randn(3), randn(2, 2)'), randn(), (view(randn(4, 4), 1:2, [1, 3, 4]),),
@@ -190,20 +190,20 @@ end
     b = OrthonormalBasis([randx() for _ in 1:n])
     ref = [inner(deepcollect(b[i]), deepcollect(x)) for i in 1:n]
 
-    c = project!!(zeros(n), b, x)
+    c = project!(zeros(n), b, x)
     @test c ≈ ref
     α, β = randn(2)
     c0 = randn(n)
-    c = project!!(copy(c0), b, x, α, β)
+    c = project!(copy(c0), b, x, α, β)
     @test c ≈ β .* c0 .+ α .* ref
     r = 2:3
-    c = project!!(zeros(length(r)), b, x, true, false, r)
+    c = project!(zeros(length(r)), b, x, true, false, r)
     @test c ≈ ref[r]
     α, β = randn(ComplexF64, 2)
     c0 = randn(ComplexF64, n)
-    c = project!!(copy(c0), b, x, α, β)
+    c = project!(copy(c0), b, x, α, β)
     @test c ≈ β .* c0 .+ α .* ref
-    @test_throws DimensionMismatch project!!(zeros(n - 1), b, x)
+    @test_throws DimensionMismatch project!(zeros(n - 1), b, x)
 
     coeffs = randn(n)
     yref = sum(coeffs[i] .* deepcollect(b[i]) for i in 1:n)

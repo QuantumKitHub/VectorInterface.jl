@@ -10,7 +10,7 @@ export zerovector, zerovector!, zerovector!!
 export scale, scale!, scale!!
 export add, add!, add!!
 export inner, norm
-export project!!, unproject!!
+export project!, unproject!!
 export rank1update!, basistransform!
 export One, Zero, OrthonormalBasis, Basis
 

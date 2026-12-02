@@ -206,9 +206,9 @@ function inner(x, y)
     end
 end
 
-# project!!
-#----------
-function project!!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
+# project!
+#---------
+function project!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
     length(y) == length(r) || throw(DimensionMismatch())
     if get_num_threads() > 1
         @sync for J in splitrange(1:length(r), get_num_threads())
