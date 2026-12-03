@@ -1,7 +1,7 @@
 using VectorInterface
 using Test
 using TestExtras
-using LinearAlgebra: qr
+using LinearAlgebra: qr, I
 
 deepcollect(x) = vcat(map(deepcollect, x)...)
 deepcollect(x::Number) = x
@@ -342,5 +342,57 @@ end
         @test all(b[i] == b0[i] for i in 1:n)
 
         @test_throws DimensionMismatch rank1update!(OrthonormalBasis(deepcopy(b0)), v, randn(T, n + 1))
+    end
+end
+
+@testset "basistransform! (BLASVector)" begin
+    m = 5
+    sz = (3, 3, 3)
+    function ref_transform(b0, U)
+        b = deepcopy(b0)
+        for j in 1:size(U, 2)
+            b[j] = sum(b0[i] * U[i, j] for i in 1:size(U, 1))
+        end
+        return b
+    end
+    gram(b) = [inner(b[i], b[j]) for i in 1:length(b), j in 1:length(b)]
+
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        Q = Matrix(qr(randn(T, prod(sz), m)).Q)
+        b0 = [reshape(Q[:, i], sz) for i in 1:m]
+        U = Matrix(qr(randn(T, m, m)).Q)
+        Uiso = Matrix(qr(randn(T, m, 3)).Q)
+        Ureal = Matrix(qr(randn(real(T), m, m)).Q)
+
+        b = OrthonormalBasis(deepcopy(b0))
+        b′ = @constinferred basistransform!(b, U)
+        @test b′ === b
+        @test collect(b) ≈ ref_transform(b0, U)
+        @test gram(b) ≈ I
+        @test all(size(b[j]) == sz for j in 1:m)
+
+        bgen = OrthonormalBasis(deepcopy(b0))
+        invoke(basistransform!, Tuple{Any, Any}, bgen, U)
+        @test collect(b) ≈ collect(bgen)
+
+        b = basistransform!(OrthonormalBasis(deepcopy(b0)), U')
+        @test collect(b) ≈ ref_transform(b0, U')
+        @test gram(b) ≈ I
+
+        b = basistransform!(OrthonormalBasis(deepcopy(b0)), Uiso)
+        @test collect(b) ≈ ref_transform(b0, Uiso)
+        @test all(b[j] == b0[j] for j in 4:m)
+        @test gram(b)[1:3, 1:3] ≈ I
+
+        b = basistransform!(OrthonormalBasis(deepcopy(b0)), Ureal)
+        @test collect(b) ≈ ref_transform(b0, Ureal)
+
+        M = Matrix(qr(randn(T, 20, m)).Q)
+        M0 = copy(M)
+        bv = OrthonormalBasis([view(M, :, i) for i in 1:m])
+        basistransform!(bv, U)
+        @test M ≈ M0 * U
+
+        @test_throws DimensionMismatch basistransform!(OrthonormalBasis(deepcopy(b0)), randn(T, m + 1, m))
     end
 end
