@@ -205,3 +205,7 @@ function inner(x, y)
         throw(ArgumentError(_error_message(inner, T)))
     end
 end
+
+# innernorm
+# ---------
+innernorm(x) = √real(inner(x, x))

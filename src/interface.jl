@@ -147,3 +147,11 @@ add!!(y, x, α::Number) = add!!(y, x, α, One())
 Compute the inner product between `x` and `y`.
 """
 function inner end
+
+# 2-norm
+"""
+    innernorm(x)
+
+Compute the `2`-norm of `x`.
+"""
+function innernorm end
