@@ -135,12 +135,7 @@ function project!(y::BLASVector{T}, b, x::BLASVector{T}, α::Number = true, β::
     isempty(r) && return y
     xv = vec(x)
     Q = _basis_matrix(b, r, xv)
-    d = Array(Q' * xv)
-    if β == 0
-        y .= α .* d
-    else
-        y .= β .* y .+ α .* d
-    end
+    y = mul!(y, Q', xv, α, β)
     return y
 end
 
@@ -155,7 +150,7 @@ function unproject!!(y::BLASVector{T}, b, x::BLASVector{T}, α::Number = true, �
     mul!(yv, Q, xd, α, β)
     return y
 end
-function unproject!!(y::AbstractArray, b, x::AbstractArray, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
+function unproject!!(y::AbstractArray, b, x::AbstractVector, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
     length(x) == length(r) || throw(DimensionMismatch())
     if get_num_threads() > 1
         return unproject_linear_multithreaded!(y, b, x, α, β, r)
