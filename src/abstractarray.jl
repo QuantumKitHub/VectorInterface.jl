@@ -150,37 +150,6 @@ function unproject!!(y::BLASVector{T}, b, x::BLASVector{T}, α::Number = true, �
     mul!(yv, Q, xd, α, β)
     return y
 end
-function unproject!!(y::AbstractArray, b, x::AbstractVector, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
-    length(x) == length(r) || throw(DimensionMismatch())
-    if get_num_threads() > 1
-        return unproject_linear_multithreaded!(y, b, x, α, β, r)
-    else
-        return _unproject!!(y, b, x, α, β, r)
-    end
-end
-function unproject_linear_multithreaded!(
-        y::AbstractArray, b, x::AbstractVector,
-        α::Number = true, β::Number = false, r = Base.OneTo(length(b))
-    )
-    # multi-threaded implementation, similar to BLAS level 2 matrix vector multiplication
-    m = length(y)
-    n = length(r)
-    length(x) == n || throw(DimensionMismatch())
-    for rj in r
-        length(b[rj]) == m || throw(DimensionMismatch())
-    end
-    if n == 0
-        return β == 1 ? y : β == 0 ? zerovector!(y) : scale!(y, β)
-    end
-    let m = m, n = n, y = y, x = x, b = b, blocksize = prevpow(2, div(BLOCKSIZE, n))
-        @sync for II in splitrange(1:blocksize:m, get_num_threads())
-            Threads.@spawn for I in $II
-                unproject_linear_kernel!(y, b, x, I:min(I + blocksize - 1, m), α, β, r)
-            end
-        end
-    end
-    return y
-end
 
 function unproject_linear_kernel!(
         y::AbstractArray, b, x::AbstractVector,
@@ -209,17 +178,6 @@ end
 # rank1update!
 #-------------
 function rank1update!(
-        b::OrthonormalBasis{<:AbstractArray}, y::AbstractArray, x::AbstractVector,
-        α::Number = true, β::Number = true, r = Base.OneTo(length(b))
-    )
-    length(x) == length(r) || throw(DimensionMismatch())
-    if get_num_threads() > 1
-        return rank1update_linear_multithreaded!(b, y, x, α, β, r)
-    else
-        return _rank1update!(b, y, x, α, β, r)
-    end
-end
-function rank1update!(
         b::OrthonormalBasis{<:BLASVector{T}}, y::BLASVector{T}, x::BLASVector{T},
         α::Number = true, β::Number = true, r = Base.OneTo(length(b))
     ) where {T <: BlasFloat}
@@ -235,52 +193,6 @@ function rank1update!(
     mul!(Q, reshape(yv, m, 1), xd', α, ifelse(β == 0, false, β))
     for (j, ri) in enumerate(r)
         copyto!(vec(b[ri]), view(Q, :, j))
-    end
-    return b
-end
-@fastmath function rank1update_linear_multithreaded!(
-        b::OrthonormalBasis{<:AbstractArray}, y::AbstractArray, x::AbstractVector,
-        α::Number, β::Number, r
-    )
-    # multi-threaded implementation, similar to BLAS level 2 matrix vector multiplication
-    m = length(y)
-    n = length(r)
-    length(x) == n || throw(DimensionMismatch())
-    for rj in r
-        length(b[rj]) == m || throw(DimensionMismatch())
-    end
-    if n == 0
-        return b
-    end
-    let m = m, n = n, y = y, x = x, b = b, blocksize = prevpow(2, div(BLOCKSIZE, n))
-        @sync for II in splitrange(1:blocksize:m, get_num_threads())
-            Threads.@spawn for I in $II
-                @inbounds begin
-                    for (j, rj) in enumerate(r)
-                        xj = α * conj(x[j])
-                        Vj = b[rj]
-                        if β == 0
-                            @simd for i in I:min(I + blocksize - 1, m)
-                                Vj[i] = zero(Vj[i])
-                            end
-                        elseif β != 1
-                            @simd for i in I:min(I + blocksize - 1, m)
-                                Vj[i] *= β
-                            end
-                        end
-                        if I + blocksize - 1 <= m
-                            @simd for i in Base.OneTo(blocksize)
-                                Vj[I - 1 + i] += y[I - 1 + i] * xj
-                            end
-                        else
-                            @simd for i in I:m
-                                Vj[i] += y[i] * xj
-                            end
-                        end
-                    end
-                end
-            end
-        end
     end
     return b
 end

@@ -41,8 +41,6 @@ end
 
 include("interface.jl")
 
-# Convenience type for multithreaded operations
-include("splitrange.jl")
 # Auxiliary type for representing constant 1 or 0 in vector addition / linear combinations
 include("onezero.jl")
 

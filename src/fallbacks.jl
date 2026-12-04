@@ -210,26 +210,12 @@ end
 #---------
 function project!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
     length(y) == length(r) || throw(DimensionMismatch())
-    if get_num_threads() > 1
-        @sync for J in splitrange(1:length(r), get_num_threads())
-            Threads.@spawn for j in $J
-                @inbounds begin
-                    if β == 0
-                        y[j] = α * inner(b[r[j]], x)
-                    else
-                        y[j] = β * y[j] + α * inner(b[r[j]], x)
-                    end
-                end
-            end
-        end
-    else
-        for j in 1:length(r)
-            @inbounds begin
-                if β == 0
-                    y[j] = α * inner(b[r[j]], x)
-                else
-                    y[j] = β * y[j] + α * inner(b[r[j]], x)
-                end
+    for j in 1:length(r)
+        @inbounds begin
+            if β == 0
+                y[j] = α * inner(b[r[j]], x)
+            else
+                y[j] = β * y[j] + α * inner(b[r[j]], x)
             end
         end
     end
@@ -238,27 +224,22 @@ end
 
 # unproject!!
 #------------
+
 function unproject!!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
     # general case: using only vector operations, i.e. axpy! (similar to BLAS level 1)
     length(x) == length(r) || throw(DimensionMismatch())
-    return _unproject!!(y, b, x, α, β, r)
-end
-
-# use an underscored fallback so that the single-threaded unproject!! in src/abstractarray.jl
-# can use this as well.
-function _unproject!!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
-    # general case: using only vector operations, i.e. axpy! (similar to BLAS level 1)
     @inbounds for (i, ri) in enumerate(r)
-        y = i == 1 ? add!!(y, b[ri], α * x[i], β) :  add!!(y, b[ri], α * x[i])
+        y = i == 1 ? add!!(y, b[ri], α * x[i], β) : add!!(y, b[ri], α * x[i])
     end
     return y
 end
 
 # rank1update!
 #-------------
-@fastmath function _rank1update!(
+@fastmath function rank1update!(
         b::OrthonormalBasis, y, x, α::Number = true, β::Number = true, r = Base.OneTo(length(b))
     )
+    length(x) == length(r) || throw(DimensionMismatch())
     # general case: using only vector operations, i.e. axpy! (similar to BLAS level 1)
     @inbounds for (i, ri) in enumerate(r)
         if β == 1
@@ -272,31 +253,14 @@ end
     return b
 end
 
-function rank1update!(
-        b::OrthonormalBasis, y, x,
-        α::Number = true, β::Number = true, r = Base.OneTo(length(b))
-    )
-    # general case: using only vector operations, i.e. axpy! (similar to BLAS level 1)
-    length(x) == length(r) || throw(DimensionMismatch())
-    return _rank1update!(b, y, x, α, β, r)
-end
-
 # basistransform!
 #----------------
 function basistransform!(b, U) # U should be unitary or isometric
     m, n = size(U)
     m == length(b) || throw(DimensionMismatch())
     b2 = [zerovector(b[1]) for j in 1:n]
-    if get_num_threads() > 1
-        @sync for J in splitrange(1:n, get_num_threads())
-            Threads.@spawn for j in $J
-                b2[j] = _basistransform_column!!(b2[j], b, U, j)
-            end
-        end
-    else
-        for j in 1:n
-            b2[j] = _basistransform_column!!(b2[j], b, U, j)
-        end
+    for j in 1:n
+        b2[j] = _basistransform_column!!(b2[j], b, U, j)
     end
     for j in 1:n
         b[j] = scale!!(b[j], b2[j], true)
