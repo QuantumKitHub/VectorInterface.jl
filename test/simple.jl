@@ -304,10 +304,6 @@ end
         invoke(basistransform!, Tuple{Any, Any}, bgen, U)
         @test collect(b) ≈ collect(bgen)
 
-        b = basistransform!(OrthonormalBasis(deepcopy(b0)), U')
-        @test collect(b) ≈ ref_transform(b0, U')
-        @test gram(b) ≈ I
-
         b = basistransform!(OrthonormalBasis(deepcopy(b0)), Uiso)
         @test collect(b) ≈ ref_transform(b0, Uiso)
         @test all(b[j] == b0[j] for j in 4:m)

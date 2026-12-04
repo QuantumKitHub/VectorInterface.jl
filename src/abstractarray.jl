@@ -197,13 +197,13 @@ function rank1update!(
     return b
 end
 
-function basistransform!(b::OrthonormalBasis{<:BLASVector{T}}, U::AbstractMatrix) where {T <: BlasFloat}
+# U should also be expected to have proper BLAS format
+function basistransform!(b::OrthonormalBasis{<:BLASVector{T}}, U::DenseMatrix) where {T <: BlasFloat}
     m, n = size(U)
     m == length(b) || throw(DimensionMismatch())
     V = vec(b[1])
     Q = _basis_matrix(b, 1:m, V)
-    Ud = copyto!(similar(V, m, n), collect(U))
-    QU = Q * Ud
+    QU = Q * U
     for j in 1:n
         copyto!(vec(b[j]), view(QU, :, j))
     end
