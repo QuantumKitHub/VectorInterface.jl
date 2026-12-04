@@ -190,7 +190,7 @@ function rank1update!(
     end
     Q = β == 0 ? fill!(similar(yv, m, length(r)), zero(T)) : _basis_matrix(b, r, yv)
     xd = copyto!(similar(yv, length(r)), collect(x))
-    mul!(Q, reshape(yv, m, 1), xd', α, ifelse(β == 0, false, β))
+    mul!(Q, yv, xd', α, ifelse(β == 0, false, β))
     for (j, ri) in enumerate(r)
         copyto!(vec(b[ri]), view(Q, :, j))
     end
