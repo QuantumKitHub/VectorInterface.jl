@@ -205,3 +205,73 @@ function inner(x, y)
         throw(ArgumentError(_error_message(inner, T)))
     end
 end
+
+# project!
+#---------
+function project!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
+    length(y) == length(r) || throw(DimensionMismatch())
+    for j in 1:length(r)
+        @inbounds begin
+            if β == 0
+                y[j] = α * inner(b[r[j]], x)
+            else
+                y[j] = β * y[j] + α * inner(b[r[j]], x)
+            end
+        end
+    end
+    return y
+end
+
+# unproject!!
+#------------
+
+function unproject!!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
+    # general case: using only vector operations, i.e. axpy! (similar to BLAS level 1)
+    length(x) == length(r) || throw(DimensionMismatch())
+    @inbounds for (i, ri) in enumerate(r)
+        y = i == 1 ? add!!(y, b[ri], α * x[i], β) : add!!(y, b[ri], α * x[i])
+    end
+    return y
+end
+
+# rank1update!
+#-------------
+@fastmath function rank1update!(
+        b::OrthonormalBasis, y, x, α::Number = true, β::Number = true, r = Base.OneTo(length(b))
+    )
+    length(x) == length(r) || throw(DimensionMismatch())
+    # general case: using only vector operations, i.e. axpy! (similar to BLAS level 1)
+    @inbounds for (i, ri) in enumerate(r)
+        if β == 1
+            b[ri] = add!!(b[ri], y, α * conj(x[i]))
+        elseif β == 0
+            b[ri] = scale!!(b[ri], y, α * conj(x[i]))
+        else
+            b[ri] = add!!(b[ri], y, α * conj(x[i]), β)
+        end
+    end
+    return b
+end
+
+# basistransform!
+#----------------
+function basistransform!(b, U) # U should be unitary or isometric
+    m, n = size(U)
+    m == length(b) || throw(DimensionMismatch())
+    b2 = [zerovector(b[1]) for j in 1:n]
+    for j in 1:n
+        b2[j] = _basistransform_column!!(b2[j], b, U, j)
+    end
+    for j in 1:n
+        b[j] = scale!!(b[j], b2[j], true)
+    end
+    return b
+end
+
+function _basistransform_column!!(y, b, U, j)
+    y = scale!!(y, b[1], U[1, j])
+    for i in 2:size(U, 1)
+        y = add!!(y, b[i], U[i, j])
+    end
+    return y
+end

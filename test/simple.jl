@@ -1,6 +1,7 @@
 using VectorInterface
 using Test
 using TestExtras
+using LinearAlgebra: qr, I
 
 deepcollect(x) = vcat(map(deepcollect, x)...)
 deepcollect(x::Number) = x
@@ -177,4 +178,146 @@ end
     α, β = randn(ComplexF64, 2)
     s2 = @constinferred inner(scale(x, α), scale(y, β))
     @test s2 ≈ inner(α * deepcollect(x), β * deepcollect(y))
+end
+
+@testset "project! and unproject!!" begin
+    n = 4
+    for T in (Float64, ComplexF64)
+        xT = randn(T, 3, 3, 3)
+        Q = Matrix(qr(randn(T, length(xT), n)).Q)
+        b = OrthonormalBasis([reshape(Q[:, i], size(xT)) for i in 1:n])
+        ref = [inner(b[i], xT) for i in 1:n]
+
+        c = @constinferred project!(zeros(T, n), b, xT)
+        @test c ≈ ref
+        α, β = randn(T, 2)
+        c0 = randn(T, n)
+        c = project!(copy(c0), b, xT, α, β)
+        @test c ≈ β .* c0 .+ α .* ref
+        c = project!(fill(T(NaN), n), b, xT, α, false)
+        @test !any(isnan, c)
+        @test c ≈ α .* ref
+        r = 2:3
+        c = project!(zeros(T, length(r)), b, xT, true, false, r)
+        @test c ≈ ref[r]
+        @test project!(zeros(T, 0), b, xT, true, false, 1:0) == zeros(T, 0)
+        @test_throws DimensionMismatch project!(zeros(T, n - 1), b, xT)
+
+        coeffs = randn(T, n)
+        yref = sum(coeffs[i] * b[i] for i in 1:n)
+        y = @constinferred unproject!!(zerovector(xT), b, coeffs)
+        @test y ≈ yref
+        y0 = randn(T, size(xT))
+        y = unproject!!(copy(y0), b, coeffs, α, β)
+        @test y ≈ β .* y0 .+ α .* yref
+        ynan = fill(T(NaN), size(xT))
+        y = unproject!!(ynan, b, coeffs, α, false)
+        @test !any(isnan, y)
+        @test y ≈ α .* yref
+        y = unproject!!(zerovector(xT), b, coeffs[r], true, false, r)
+        @test y ≈ sum(coeffs[j] * b[i] for (j, i) in zip(r, r))
+        y = unproject!!(copy(y0), b, zeros(T, 0), true, β, 1:0)
+        @test y ≈ β .* y0
+        @test_throws DimensionMismatch unproject!!(zerovector(xT), b, coeffs[1:(n - 1)])
+
+        @test b * coeffs ≈ yref
+
+        @test unproject!!(zerovector(xT), b, project!(zeros(T, n), b, yref)) ≈ yref
+        @test project!(zeros(T, n), b, unproject!!(zerovector(xT), b, coeffs)) ≈ coeffs
+    end
+end
+
+@testset "rank1update!" begin
+    n = 4
+    for T in (Float64, ComplexF64)
+        xT = randn(T, 3, 3, 3)
+        b0 = [randn(T, size(xT)) for _ in 1:n]
+        v = randn(T, size(xT))
+        c = randn(T, n)
+
+        b = OrthonormalBasis(deepcopy(b0))
+        b′ = @constinferred rank1update!(b, v, c)
+        @test b′ === b
+        for i in 1:n
+            @test b[i] ≈ b0[i] .+ v .* conj(c[i])
+        end
+
+        α, β = randn(T, 2)
+        b = OrthonormalBasis(deepcopy(b0))
+        rank1update!(b, v, c, α, β)
+        for i in 1:n
+            @test b[i] ≈ β .* b0[i] .+ α .* v .* conj(c[i])
+        end
+
+        b = OrthonormalBasis([fill(T(NaN), size(xT)) for _ in 1:n])
+        rank1update!(b, v, c, α, false)
+        for i in 1:n
+            @test !any(isnan, b[i])
+            @test b[i] ≈ α .* v .* conj(c[i])
+        end
+
+        r = 2:3
+        b = OrthonormalBasis(deepcopy(b0))
+        rank1update!(b, v, c[r], α, β, r)
+        for i in 1:n
+            if i in r
+                @test b[i] ≈ β .* b0[i] .+ α .* v .* conj(c[i])
+            else
+                @test b[i] == b0[i]
+            end
+        end
+        b = OrthonormalBasis(deepcopy(b0))
+        rank1update!(b, v, zeros(T, 0), α, β, 1:0)
+        @test all(b[i] == b0[i] for i in 1:n)
+
+        @test_throws DimensionMismatch rank1update!(OrthonormalBasis(deepcopy(b0)), v, randn(T, n + 1))
+    end
+end
+
+@testset "basistransform! (BLASVector)" begin
+    m = 5
+    sz = (3, 3, 3)
+    function ref_transform(b0, U)
+        b = deepcopy(b0)
+        for j in 1:size(U, 2)
+            b[j] = sum(b0[i] * U[i, j] for i in 1:size(U, 1))
+        end
+        return b
+    end
+    gram(b) = [inner(b[i], b[j]) for i in 1:length(b), j in 1:length(b)]
+
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        Q = Matrix(qr(randn(T, prod(sz), m)).Q)
+        b0 = [reshape(Q[:, i], sz) for i in 1:m]
+        U = Matrix(qr(randn(T, m, m)).Q)
+        Uiso = Matrix(qr(randn(T, m, 3)).Q)
+        Ureal = Matrix(qr(randn(real(T), m, m)).Q)
+
+        b = OrthonormalBasis(deepcopy(b0))
+        b′ = @constinferred basistransform!(b, U)
+        @test b′ === b
+        @test collect(b) ≈ ref_transform(b0, U)
+        @test gram(b) ≈ I
+        @test all(size(b[j]) == sz for j in 1:m)
+
+        bgen = OrthonormalBasis(deepcopy(b0))
+        invoke(basistransform!, Tuple{Any, Any}, bgen, U)
+        @test collect(b) ≈ collect(bgen)
+
+        b = basistransform!(OrthonormalBasis(deepcopy(b0)), Uiso)
+        @test collect(b) ≈ ref_transform(b0, Uiso)
+        @test all(b[j] == b0[j] for j in 4:m)
+        @test gram(b)[1:3, 1:3] ≈ I
+
+        b = basistransform!(OrthonormalBasis(deepcopy(b0)), Ureal)
+        @test collect(b) ≈ ref_transform(b0, Ureal)
+
+        M = Matrix(qr(randn(T, 20, m)).Q)
+        M0 = copy(M)
+        bv = OrthonormalBasis([view(M, :, i) for i in 1:m])
+        basistransform!(bv, U)
+        @test M ≈ M0 * U
+
+        @test_throws DimensionMismatch basistransform!(OrthonormalBasis(deepcopy(b0)), randn(T, m + 1, m))
+    end
 end

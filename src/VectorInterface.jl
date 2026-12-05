@@ -1,14 +1,18 @@
 module VectorInterface
 
-using LinearAlgebra: LinearAlgebra, norm, BlasFloat
+using LinearAlgebra: LinearAlgebra, norm, BlasFloat, mul!
 
 # General interface: export
+# TODO: should these be public rather than export
+# after 1.10 is no longer supported?
 export scalartype
 export zerovector, zerovector!, zerovector!!
 export scale, scale!, scale!!
 export add, add!, add!!
 export inner, norm
-export One, Zero
+export project!, unproject!!
+export rank1update!, basistransform!
+export One, Zero, OrthonormalBasis, Basis
 
 include("interface.jl")
 
@@ -38,6 +42,7 @@ promote_inner(::Type{Tx}, ::Type{Ty}) where {Tx, Ty} = Base.promote_op(inner, Tx
 
 # Specific implementations for Base types / type hierarchies
 include("number.jl")
+include("orthonormal.jl")
 include("abstractarray.jl")
 include("tuple.jl")
 include("namedtuple.jl")

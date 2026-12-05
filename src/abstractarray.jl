@@ -1,6 +1,7 @@
 # Vector interface implementation for subtypes of `AbstractArray`
 ##################################################################
-const BLASVector{T <: BlasFloat} = Union{DenseArray{T}, StridedVector{T}}
+const BLAS1Vector{T <: BlasFloat} = Union{DenseArray{T}, StridedVector{T}}
+const BLAS2Vector{T <: BlasFloat} = DenseArray{T}
 
 # scalartype
 #------------
@@ -73,7 +74,7 @@ end
 
 # Special case: simple numerical arrays with BLAS-compatible floating point type
 function add!(
-        y::BLASVector{T}, x::BLASVector{T}, α::Number, β::Number
+        y::BLAS1Vector{T}, x::BLAS1Vector{T}, α::Number, β::Number
     ) where {T <: BlasFloat}
     if β === One()
         LinearAlgebra.axpy!(convert(T, α), x, y)
@@ -106,7 +107,7 @@ end
 
 # inner
 #-------
-function inner(x::BLASVector{T}, y::BLASVector{T}) where {T <: BlasFloat}
+function inner(x::BLAS1Vector{T}, y::BLAS1Vector{T}) where {T <: BlasFloat}
     return LinearAlgebra.dot(x, y)
 end
 function inner(x::AbstractArray, y::AbstractArray)
@@ -116,4 +117,72 @@ function inner(x::AbstractArray, y::AbstractArray)
     T = promote_inner(x, y)
     return mapreduce(inner, +, x, y; init = zero(T))
     # this version is friendlier to GPU arrays with mixed element types
+end
+
+# project!
+#---------
+const BLOCKSIZE = 4096
+
+function _basis_matrix(b, r, V::AbstractVector)
+    Q = similar(V, length(V), length(r))
+    for (j, i) in enumerate(r)
+        copyto!(view(Q, :, j), vec(b[i]))
+    end
+    return Q
+end
+
+function project!(y::BLAS1Vector{T}, b, x::BLAS1Vector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
+    length(y) == length(r) || throw(DimensionMismatch())
+    isempty(r) && return y
+    xv = vec(x)
+    Q = _basis_matrix(b, r, xv)
+    y = mul!(y, Q', xv, α, β)
+    return y
+end
+
+function unproject!!(y::BLAS1Vector{T}, b, x::StridedVector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
+    length(x) == length(r) || throw(DimensionMismatch())
+    stride(x, 1) == 1 || throw(ArgumentError(lazy"x must be contiguous, but has stride $(stride(x, 1))"))
+    yv = vec(y)
+    if isempty(r)
+        return β == 1 ? y : β == 0 ? zerovector!(y) : scale!(y, β)
+    end
+    Q = _basis_matrix(b, r, yv)
+    mul!(yv, Q, x, α, β)
+    return y
+end
+
+# rank1update!
+#-------------
+function rank1update!(
+        b::OrthonormalBasis{<:BLAS1Vector{T}}, y::BLAS2Vector{T}, x::StridedVector{T},
+        α::Number = true, β::Number = true, r = Base.OneTo(length(b))
+    ) where {T <: BlasFloat}
+    length(x) == length(r) || throw(DimensionMismatch())
+    isempty(r) && return b
+    stride(x, 1) == 1 || throw(ArgumentError(lazy"x must be contiguous, but has stride $(stride(x, 1))"))
+    yv = vec(y)
+    m = length(yv)
+    for ri in r
+        length(b[ri]) == m || throw(DimensionMismatch())
+    end
+    Q = β == 0 ? fill!(similar(yv, m, length(r)), zero(T)) : _basis_matrix(b, r, yv)
+    mul!(Q, yv, x', α, ifelse(β == 0, false, β))
+    for (j, ri) in enumerate(r)
+        copyto!(vec(b[ri]), view(Q, :, j))
+    end
+    return b
+end
+
+# U should also be expected to have proper BLAS format
+function basistransform!(b::OrthonormalBasis{<:BLAS1Vector{T}}, U::DenseMatrix) where {T <: BlasFloat}
+    m, n = size(U)
+    m == length(b) || throw(DimensionMismatch())
+    V = vec(b[1])
+    Q = _basis_matrix(b, 1:m, V)
+    QU = Q * U
+    for j in 1:n
+        copyto!(vec(b[j]), view(QU, :, j))
+    end
+    return b
 end
