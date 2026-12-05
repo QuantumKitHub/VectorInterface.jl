@@ -14,31 +14,6 @@ export project!, unproject!!
 export rank1update!, basistransform!
 export One, Zero, OrthonormalBasis, Basis
 
-# Multithreading
-const _NTHREADS = Ref(1)
-get_num_threads() = _NTHREADS[]
-
-function set_num_threads(n::Int)
-    N = Base.Threads.nthreads()
-    if n > N
-        n = N
-        _set_num_threads_warn(n)
-    end
-    return _NTHREADS[] = n
-end
-@noinline function _set_num_threads_warn(n)
-    return @warn "Maximal number of threads limited by number of Julia threads,
-            setting number of threads equal to Threads.nthreads() = $n"
-end
-
-enable_threads() = set_num_threads(Base.Threads.nthreads())
-disable_threads() = set_num_threads(1)
-
-function __init__()
-    set_num_threads(Base.Threads.nthreads())
-    return nothing
-end
-
 include("interface.jl")
 
 # Auxiliary type for representing constant 1 or 0 in vector addition / linear combinations
