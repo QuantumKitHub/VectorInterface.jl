@@ -276,7 +276,6 @@ end
             b0 = [makearr() for _ in 1:n]
             v = makearr()
             c = randn(T, n)
-            @test !(v isa VectorInterface.BLASVector)
 
             b = OrthonormalBasis(deepcopy(b0))
             @test rank1update!(b, v, c) === b

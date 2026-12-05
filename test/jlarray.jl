@@ -172,27 +172,27 @@ end
     for T in (Float64, ComplexF64)
         b0 = [JLVector(randn(T, 6)) for _ in 1:n]
         v = JLVector(randn(T, 6))
-        c = randn(T, n)
+        c = JLVector(randn(T, n))
 
         b = OrthonormalBasis(deepcopy(b0))
         @test rank1update!(b, v, c) === b
         for i in 1:n
             @test b[i] isa JLVector{T}
-            @test deepcollect(b[i]) ≈ deepcollect(b0[i]) .+ deepcollect(v) .* conj(c[i])
+            @test deepcollect(b[i]) ≈ deepcollect(b0[i]) .+ deepcollect(v) .* conj(deepcollect(c)[i])
         end
 
         α, β = randn(T, 2)
         b = OrthonormalBasis(deepcopy(b0))
         rank1update!(b, v, c, α, β)
         for i in 1:n
-            @test deepcollect(b[i]) ≈ β .* deepcollect(b0[i]) .+ α .* deepcollect(v) .* conj(c[i])
+            @test deepcollect(b[i]) ≈ β .* deepcollect(b0[i]) .+ α .* deepcollect(v) .* conj(deepcollect(c)[i])
         end
 
         b = OrthonormalBasis([JLVector(fill(T(NaN), 6)) for _ in 1:n])
         rank1update!(b, v, c, α, false)
         for i in 1:n
             @test !any(isnan, deepcollect(b[i]))
-            @test deepcollect(b[i]) ≈ α .* deepcollect(v) .* conj(c[i])
+            @test deepcollect(b[i]) ≈ α .* deepcollect(v) .* conj(deepcollect(c)[i])
         end
 
         r = 2:3
@@ -200,7 +200,7 @@ end
         rank1update!(b, v, c[r], α, β, r)
         for i in 1:n
             if i in r
-                @test deepcollect(b[i]) ≈ β .* deepcollect(b0[i]) .+ α .* deepcollect(v) .* conj(c[i])
+                @test deepcollect(b[i]) ≈ β .* deepcollect(b0[i]) .+ α .* deepcollect(v) .* conj(deepcollect(c)[i])
             else
                 @test deepcollect(b[i]) == deepcollect(b0[i])
             end
