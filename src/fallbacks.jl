@@ -258,20 +258,9 @@ end
 function basistransform!(b, U) # U should be unitary or isometric
     m, n = size(U)
     m == length(b) || throw(DimensionMismatch())
-    b2 = [zerovector(b[1]) for j in 1:n]
-    for j in 1:n
-        b2[j] = _basistransform_column!!(b2[j], b, U, j)
-    end
+    b2 = [b * view(U, :, j) for j in 1:n]
     for j in 1:n
         b[j] = scale!!(b[j], b2[j], true)
     end
     return b
-end
-
-function _basistransform_column!!(y, b, U, j)
-    y = scale!!(y, b[1], U[1, j])
-    for i in 2:size(U, 1)
-        y = add!!(y, b[i], U[i, j])
-    end
-    return y
 end
