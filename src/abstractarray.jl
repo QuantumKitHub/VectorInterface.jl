@@ -131,8 +131,9 @@ function _basis_matrix(b, r, V::AbstractVector)
     return Q
 end
 
-function project!(y::BLAS1Vector{T}, b, x::BLAS1Vector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
+function project!(y::StridedVector{T}, b, x::BLAS1Vector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
     length(y) == length(r) || throw(DimensionMismatch())
+    isone(stride(y, 1)) || throw(ArgumentError(lazy"y must be contiguous, but has stride $(stride(y, 1))"))
     isempty(r) && return y
     xv = vec(x)
     Q = _basis_matrix(b, r, xv)
@@ -142,7 +143,7 @@ end
 
 function unproject!!(y::BLAS1Vector{T}, b, x::StridedVector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
     length(x) == length(r) || throw(DimensionMismatch())
-    stride(x, 1) == 1 || throw(ArgumentError(lazy"x must be contiguous, but has stride $(stride(x, 1))"))
+    isone(stride(x, 1)) || throw(ArgumentError(lazy"x must be contiguous, but has stride $(stride(x, 1))"))
     yv = vec(y)
     if isempty(r)
         return β == 1 ? y : β == 0 ? zerovector!(y) : scale!(y, β)
