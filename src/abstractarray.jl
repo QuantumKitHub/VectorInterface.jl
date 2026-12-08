@@ -133,8 +133,8 @@ end
 
 function project!(y::StridedVector{T}, b, x::BLAS1Vector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
     length(y) == length(r) || throw(DimensionMismatch())
-    isone(stride(y, 1)) || throw(ArgumentError(lazy"y must be contiguous, but has stride $(stride(y, 1))"))
     isempty(r) && return y
+    isone(stride(y, 1)) || throw(ArgumentError(lazy"y must be contiguous, but has stride $(stride(y, 1))"))
     xv = vec(x)
     Q = _basis_matrix(b, r, xv)
     y = mul!(y, Q', xv, α, β)
