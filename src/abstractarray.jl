@@ -143,7 +143,6 @@ end
 
 function unproject!!(y::BLAS1Vector{T}, b, x::StridedVector{T}, α::Number = true, β::Number = false, r = Base.OneTo(length(b))) where {T <: BlasFloat}
     length(x) == length(r) || throw(DimensionMismatch())
-    isone(stride(x, 1)) || throw(ArgumentError(lazy"x must be contiguous, but has stride $(stride(x, 1))"))
     yv = vec(y)
     if isempty(r)
         return β == 1 ? y : β == 0 ? zerovector!(y) : scale!(y, β)
