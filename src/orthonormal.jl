@@ -56,9 +56,38 @@ Base.pop!(b::OrthonormalBasis) = pop!(b.basis)
 Base.push!(b::OrthonormalBasis{T}, q::T) where {T} = (push!(b.basis, q); return b)
 Base.empty!(b::OrthonormalBasis) = (empty!(b.basis); return b)
 Base.sizehint!(b::OrthonormalBasis, k::Int) = (sizehint!(b.basis, k); return b)
+Base.resize!(b::OrthonormalBasis, k::Int) = (resize!(b.basis, k); return b)
 
 # Multiplication methods with OrthonormalBasis
 function Base.:*(b::OrthonormalBasis, x::AbstractVector)
     y = zerovector(first(b), promote_type(scalartype(x), scalartype(first(b))))
     return unproject!!(y, b, x)
+end
+
+using LinearAlgebra: Givens
+
+function LinearAlgebra.rmul!(b::OrthonormalBasis{T}, G::Givens) where {T}
+    if T <: Array
+        return _rmul_linear!(b, G)
+    else
+        return _rmul!(b, G)
+    end
+end
+
+@fastmath function _rmul_linear!(b::OrthonormalBasis{<:AbstractArray}, G::Givens)
+    q1, q2 = b[G.i1], b[G.i2]
+    c = G.c
+    s = G.s
+    for i in eachindex(q1, q2)
+        q1[i], q2[i] = c * q1[i] - conj(s) * q2[i], s * q1[i] + c * q2[i]
+    end
+    return b
+end
+
+function _rmul!(b::OrthonormalBasis, G::Givens)
+    q1, q2 = b[G.i1], b[G.i2]
+    q1′ = add(q1, q2, -conj(G.s), G.c)
+    q2′ = add!!(q2, q1, G.s, G.c)
+    b[G.i1], b[G.i2] = q1′, q2′
+    return b
 end
