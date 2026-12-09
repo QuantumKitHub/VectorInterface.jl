@@ -228,8 +228,9 @@ end
 function unproject!!(y, b, x, α::Number = true, β::Number = false, r = Base.OneTo(length(b)))
     # general case: using only vector operations, i.e. axpy! (similar to BLAS level 1)
     length(x) == length(r) || throw(DimensionMismatch())
+    y = scale!!(y, β)
     @inbounds for (i, ri) in enumerate(r)
-        y = i == 1 ? add!!(y, b[ri], α * x[i], β) : add!!(y, b[ri], α * x[i])
+        y = add!!(y, b[ri], α * x[i])
     end
     return y
 end
