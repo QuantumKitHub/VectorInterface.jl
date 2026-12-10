@@ -36,6 +36,11 @@ zerovector!!(x::AbstractArray) = zerovector!(x)
 
 # scale, scale! & scale!!
 #-------------------------
+function scale(x::DenseArray{<:Number}, α::Number)
+    y = similar(x, promote_scale(x, α))
+    y .= scale.(x, α)
+    return y
+end
 # because broadcasting treats zero-dimensional arrays special, use map
 scale(x::AbstractArray, α::Number) = map(Base.Fix2(scale, α), x)
 function scale!(x::AbstractArray, α::Number)
@@ -66,6 +71,16 @@ end
 
 # add, add! & add!!
 #-------------------
+# for dense arrays of numbers, allocate the output with the promoted scalar type and fill it
+# with an in-place broadcast, which avoids the element type inference of `map`
+function add(y::DenseArray{<:Number}, x::AbstractArray{<:Number}, α::Number, β::Number)
+    ax = axes(x)
+    ay = axes(y)
+    ax == ay || throw(DimensionMismatch("Output axes $ay differ from input axes $ax"))
+    z = similar(y, promote_add(y, x, α, β))
+    z .= add.(y, x, α, β)
+    return z
+end
 # because broadcasting treats zero-dimensional arrays special, use map
 function add(y::AbstractArray, x::AbstractArray, α::Number, β::Number)
     _add(y, x) = add(y, x, α, β)
