@@ -50,6 +50,9 @@ include("namedtuple.jl")
 # General fallback implementation: comes with warning and some overhead
 include("fallbacks.jl")
 
+# Helpers for automatic differentiation
+include("ad.jl")
+
 # Minimal vector type for testing
 include("minimalvec.jl")
 

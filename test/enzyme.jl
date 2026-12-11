@@ -3,6 +3,7 @@ using VectorInterface: MinimalMVec, MinimalSVec, MinimalVec
 using Enzyme, EnzymeTestUtils
 using Test, TestExtras
 using Random
+using LinearAlgebra: Diagonal
 
 Base.collect(x::MinimalVec) = x.vec
 
@@ -137,6 +138,47 @@ end
     end
     for RT in (Const, Duplicated)
         test_forward(inner, RT, (x, Duplicated), (y, Duplicated); atol, rtol)
+    end
+
+    # Diagonal with a dense matrix
+    m = 4
+    X = randn(Tx, m, m)
+    D = Diagonal(randn(Ty, m))
+    test_reverse(inner, Active, (X, Duplicated), (D, Duplicated); atol, rtol)
+    test_reverse(inner, Active, (D, Duplicated), (X, Duplicated); atol, rtol)
+end
+
+nested(T, n) = (
+    "vector of vectors" => [randn(T, 3) for _ in 1:n],
+    "vector of tuples" => [(randn(T), randn(T)) for _ in 1:n],
+    "tuple of vectors" => (randn(T, 3), randn(T, 2)),
+)
+@testset "nested $name ($Tx, $Ty)" for Tx in eltypes, Ty in eltypes,
+        ((name, x), (_, y), (_, w)) in zip(nested(Tx, 4), nested(Ty, 4), nested(promote_type(Tx, Ty), 4))
+    atol = rtol = 12 * max(precision(Tx), precision(Ty))
+    T = Base.promote_op(+, Tx, Ty)
+    α = randn(T)
+    β = randn(T)
+
+    for RT in (Const, Active)
+        test_reverse(inner, RT, (x, Duplicated), (y, Duplicated); atol, rtol)
+    end
+    for RT in (Const, Duplicated)
+        test_forward(inner, RT, (x, Duplicated), (y, Duplicated); atol, rtol)
+    end
+    add_inner(y, x, α, β) = inner(w, add!!(y, x, α, β))
+    scale_inner(y, x, α) = inner(w, scale!!(y, x, α))
+    for Tα in (Const, Active), Tβ in (Const, Active)
+        test_reverse(add_inner, Active, (deepcopy(y), Duplicated), (x, Duplicated), (α, Tα), (β, Tβ); atol, rtol)
+    end
+    for Tα in (Const, Duplicated), Tβ in (Const, Duplicated)
+        test_forward(add!!, Duplicated, (deepcopy(y), Duplicated), (x, Duplicated), (α, Tα), (β, Tβ); atol, rtol)
+    end
+    for Tα in (Const, Active)
+        test_reverse(scale_inner, Active, (deepcopy(y), Duplicated), (x, Duplicated), (α, Tα); atol, rtol)
+    end
+    for Tα in (Const, Duplicated)
+        test_forward(scale!!, Duplicated, (deepcopy(y), Duplicated), (x, Duplicated), (α, Tα); atol, rtol)
     end
 end
 
