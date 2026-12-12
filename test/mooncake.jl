@@ -109,6 +109,9 @@ nested(T, n) = (
     "vector of vectors" => [randn(T, 3) for _ in 1:n],
     "vector of tuples" => [(randn(T), randn(T)) for _ in 1:n],
     "tuple of vectors" => (randn(T, 3), randn(T, 2)),
+    "vector of named tuples" => [(a = randn(T), b = randn(T)) for _ in 1:n],
+    "vector of named tuples of vectors" => [(a = randn(T, 3), b = randn(T, 2)) for _ in 1:n],
+    "named tuple of vectors" => (a = randn(T, 3), b = randn(T, 2)),
 )
 @testset "nested $name ($Tx, $Ty)" for Tx in eltypes, Ty in eltypes,
         ((name, x), (_, y), (_, w)) in zip(nested(Tx, 4), nested(Ty, 4), nested(promote_type(Tx, Ty), 4))
