@@ -130,8 +130,11 @@ function inner(x::AbstractArray, y::AbstractArray)
     ay = axes(y)
     ax == ay || throw(DimensionMismatch("Non-matching axes $ax and $ay"))
     T = promote_inner(x, y)
-    return mapreduce(inner, +, x, y; init = zero(T))
     # this version is friendlier to GPU arrays with mixed element types
+    # declaring the type keeps the result inferable when this method recurses into itself
+    # for nested arrays, where inference gives up on the recursive call
+    s::T = mapreduce(inner, +, x, y; init = zero(T))
+    return s
 end
 
 # project!

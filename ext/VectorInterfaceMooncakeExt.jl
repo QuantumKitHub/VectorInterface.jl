@@ -1,6 +1,7 @@
 module VectorInterfaceMooncakeExt
 
 using VectorInterface
+using VectorInterface: project_add!
 using Mooncake
 using Mooncake: @is_primitive, DefaultCtx,
     NoFData, NoRData, NoTangent,
@@ -17,29 +18,20 @@ For example, we might compute a complex `dx` but only require the real part.
 project_scalar(x::Number, dx::Number) = oftype(x, dx)
 project_scalar(x::Real, dx::Complex) = project_scalar(x, real(dx))
 
-function project_add!(C, A, α)
-    TC = Base.promote_op(+, scalartype(A), scalartype(α))
-    return if !(TC <: Real) && scalartype(C) <: Real
-        add!(C, real(add!(zerovector(C, TC), A, α)))
-    else
-        add!(C, A, α)
-    end
-end
-
 _needs_tangent(x) = _needs_tangent(typeof(x))
 _needs_tangent(::Type{T}) where {T <: Number} =
     Mooncake.rdata_type(Mooncake.tangent_type(T)) !== NoRData
 
 # scale
 # -----
-@is_primitive DefaultCtx Tuple{typeof(scale!), AbstractArray, Number}
+@is_primitive DefaultCtx Tuple{typeof(scale!), AbstractArray{<:Number}, Number}
 function Mooncake.rrule!!(::CoDual{typeof(scale!)}, C_ΔC::CoDual, α_Δα::CoDual{<:Number})
     # prepare arguments
     C, ΔC = arrayify(C_ΔC)
     α = primal(α_Δα)
 
     # primal call
-    C_cache = copy(C)
+    C_cache = deepcopy(C)
     scale!(C, α)
 
     function scale_pullback(::NoRData)
@@ -67,7 +59,7 @@ function Mooncake.frule!!(::Dual{typeof(scale!)}, C_ΔC::Dual, α_Δα::Dual{<:N
     return C_ΔC
 end
 
-@is_primitive DefaultCtx Tuple{typeof(scale!), AbstractArray, AbstractArray, Number}
+@is_primitive DefaultCtx Tuple{typeof(scale!), AbstractArray{<:Number}, AbstractArray{<:Number}, Number}
 
 function Mooncake.rrule!!(::CoDual{typeof(scale!)}, C_ΔC::CoDual, A_ΔA::CoDual, α_Δα::CoDual{<:Number})
     # prepare arguments
@@ -76,7 +68,7 @@ function Mooncake.rrule!!(::CoDual{typeof(scale!)}, C_ΔC::CoDual, A_ΔA::CoDual
     α = primal(α_Δα)
 
     # primal call
-    C_cache = copy(C)
+    C_cache = deepcopy(C)
     scale!(C, A, α)
 
     function scale_pullback(::NoRData)
@@ -105,7 +97,7 @@ end
 # add
 # ---
 
-@is_primitive DefaultCtx Tuple{typeof(add!), AbstractArray, AbstractArray, Number, Number}
+@is_primitive DefaultCtx Tuple{typeof(add!), AbstractArray{<:Number}, AbstractArray{<:Number}, Number, Number}
 
 function Mooncake.rrule!!(::CoDual{typeof(add!)}, C_ΔC::CoDual, A_ΔA::CoDual, α_Δα::CoDual{<:Number}, β_Δβ::CoDual{<:Number})
     # prepare arguments
@@ -115,7 +107,7 @@ function Mooncake.rrule!!(::CoDual{typeof(add!)}, C_ΔC::CoDual, A_ΔA::CoDual, 
     β = primal(β_Δβ)
 
     # primal call
-    C_cache = copy(C)
+    C_cache = deepcopy(C)
     add!(C, A, α, β)
 
     function add_pullback(::NoRData)
@@ -149,7 +141,7 @@ end
 # inner
 # -----
 
-@is_primitive DefaultCtx Tuple{typeof(inner), AbstractArray, AbstractArray}
+@is_primitive DefaultCtx Tuple{typeof(inner), AbstractArray{<:Number}, AbstractArray{<:Number}}
 
 function Mooncake.rrule!!(::CoDual{typeof(inner)}, A_ΔA::CoDual, B_ΔB::CoDual)
     # prepare arguments
