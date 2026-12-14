@@ -1,18 +1,10 @@
 module VectorInterfaceEnzymeExt
 
 using VectorInterface
+using VectorInterface: project_add!
 using Enzyme
 using Enzyme.EnzymeCore
 using Enzyme.EnzymeCore: EnzymeRules
-
-function project_add!(C, A, α)
-    TC = Base.promote_op(+, scalartype(A), scalartype(α))
-    return if !(TC <: Real) && scalartype(C) <: Real
-        add!(C, real(add!(zerovector(C, TC), A, α)))
-    else
-        add!(C, A, α)
-    end
-end
 
 """
     is_inactive(config, x::Annotation) -> Bool
@@ -47,7 +39,7 @@ function EnzymeRules.augmented_primal(
     ) where {RT}
     dret = !isa(C, Const) ? C.dval : nothing
     cacheα = EnzymeRules.overwritten(config)[3] ? copy(α.val) : α.val
-    cache = (cacheα, copy(C.val)) # is this better than just unscaling?
+    cache = (cacheα, deepcopy(C.val)) # is this better than just unscaling?
     ret = scale!(C.val, α.val)
     shadow = EnzymeRules.needs_shadow(config) ? dret : nothing
     primal = EnzymeRules.needs_primal(config) ? ret : nothing
@@ -106,7 +98,7 @@ function EnzymeRules.augmented_primal(
         A::Annotation,
         α::Annotation{<:Number},
     ) where {RT}
-    cacheA = EnzymeRules.overwritten(config)[3] ? copy(A.val) : A.val
+    cacheA = EnzymeRules.overwritten(config)[3] ? deepcopy(A.val) : A.val
     cacheα = EnzymeRules.overwritten(config)[4] ? copy(α.val) : α.val
     cache = (cacheA, cacheα)
     ret = scale!(C.val, A.val, α.val)
@@ -171,11 +163,11 @@ function EnzymeRules.augmented_primal(
     ) where {RT}
     dret = !isa(C, Const) ? C.dval : nothing
     # only need copy of A if α is not constant
-    cacheA = !isa(α, Const) && EnzymeRules.overwritten(config)[3] ? copy(A.val) : A.val
+    cacheA = !isa(α, Const) && EnzymeRules.overwritten(config)[3] ? deepcopy(A.val) : A.val
     cacheα = EnzymeRules.overwritten(config)[4] ? copy(α.val) : α.val
     cacheβ = EnzymeRules.overwritten(config)[5] ? copy(β.val) : β.val
     # only need copy of C if β is not constant
-    cacheC = !isa(β, Const) ? copy(C.val) : C.val
+    cacheC = !isa(β, Const) ? deepcopy(C.val) : C.val
     cache = (cacheA, cacheα, cacheβ, cacheC)
     ret = add!(C.val, A.val, α.val, β.val)
     shadow = EnzymeRules.needs_shadow(config) ? dret : nothing
@@ -245,8 +237,8 @@ function EnzymeRules.augmented_primal(
         A::Annotation,
         B::Annotation,
     ) where {RT}
-    cacheA = EnzymeRules.overwritten(config)[2] ? copy(A.val) : A.val
-    cacheB = EnzymeRules.overwritten(config)[3] ? copy(B.val) : B.val
+    cacheA = EnzymeRules.overwritten(config)[2] ? deepcopy(A.val) : A.val
+    cacheB = EnzymeRules.overwritten(config)[3] ? deepcopy(B.val) : B.val
     cache = (cacheA, cacheB)
     ret = inner(A.val, B.val)
     shadow = EnzymeRules.needs_shadow(config) ? zero(ret) : nothing
