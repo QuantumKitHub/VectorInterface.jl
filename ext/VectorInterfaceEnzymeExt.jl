@@ -10,16 +10,43 @@ using Enzyme.EnzymeCore: EnzymeRules
     is_inactive(config, x::Annotation) -> Bool
 
 Check whether the annotated argument `x` should be treated as inactive, i.e. whether no tangent should be read from or accumulated into `x.dval`.
-Under runtime activity, Enzyme may pass an argument that is inactive at run time as a `Duplicated` whose shadow aliases the primal (`x.dval === x.val`);
+Under runtime activity, Enzyme may pass an argument that is inactive at run time as a `Duplicated` whose shadow aliases the primal;
 writing into that shadow would then corrupt the primal.
 See https://enzymead.github.io/Enzyme.jl/dev/faq/#faq-runtime-activity.
+
+For an immutable wrapper, the shadow might not be the primal itself. Enzyme can build a separate
+struct whose mutable fields refer to the primal's storage (e.g. a Vector that's shared)
+while its immutable fields are zero. See [`shares_storage`](@ref).
 
 !!! note
     This is a stopgap until an equivalent helper is available in `EnzymeRules`
     (see https://github.com/EnzymeAD/Enzyme.jl/pull/3597#discussion_r4014313289).
 """
 @inline is_inactive(config, ::Const) = true
-@inline is_inactive(config, x::Annotation) = EnzymeRules.runtime_activity(config) && x.dval === x.val
+@inline is_inactive(config, x::Annotation) = EnzymeRules.runtime_activity(config) && shares_storage(x.dval, x.val)
+
+"""
+    shares_storage(dx, x) -> Bool
+
+Check whether the shadow `dx` aliases the primal `x`, or whether any of their fields alias.
+Either `dx === x`, *or* `dx` and `x` are instances of the same immutable type with mutable
+fields that can both alias the same storage.
+"""
+shares_storage(dx, x) = dx === x || _shares_fields(dx, x)
+_shares_fields(dx, x) = false
+function _shares_fields(dx::T, x::T) where {T}
+    (ismutabletype(T) || isbitstype(T)) && return false
+    shared = false
+    for i in 1:fieldcount(T)
+        isdefined(dx, i) || continue
+        isdefined(x, i) || return false
+        fdx, fx = getfield(dx, i), getfield(x, i)
+        (isbits(fx) || Enzyme.Compiler.guaranteed_const(Core.Typeof(fx))) && continue
+        shares_storage(fdx, fx) || return false
+        shared = true
+    end
+    return shared
+end
 
 """
     project_scalar(x::Number, dx::Number)
