@@ -62,3 +62,13 @@ function Base.:*(b::OrthonormalBasis, x::AbstractVector)
     y = zerovector(first(b), promote_type(scalartype(x), scalartype(first(b))))
     return unproject!!(y, b, x)
 end
+
+using LinearAlgebra: Givens
+
+function LinearAlgebra.rmul!(b::OrthonormalBasis{T}, G::Givens) where {T}
+    q1, q2 = b[G.i1], b[G.i2]
+    q1′ = add(q1, q2, -conj(G.s), G.c)
+    q2′ = add!!(q2, q1, G.s, G.c)
+    b[G.i1], b[G.i2] = q1′, q2′
+    return b
+end

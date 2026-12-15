@@ -1,7 +1,7 @@
 using VectorInterface
 using Test
 using TestExtras
-using LinearAlgebra: qr, I
+using LinearAlgebra: rmul!, givens, qr, svd, I
 
 deepcollect(x) = vcat(map(deepcollect, x)...)
 deepcollect(x::Number) = x
@@ -319,5 +319,16 @@ end
         @test M ≈ M0 * U
 
         @test_throws DimensionMismatch basistransform!(OrthonormalBasis(deepcopy(b0)), randn(T, m + 1, m))
+    end
+end
+
+@testset "Givens" begin
+    @testset for S in (Float32, Float64, ComplexF32, ComplexF64)
+        n = 16
+        U, = svd(randn(S, (n, n)))
+        b = OrthonormalBasis(map(copy, eachcol(U)))
+        v = randn(S, (n,))
+        g, r = givens(v, 1, n)
+        @test rmul!(U, g) ≈ hcat(rmul!(b, g)...)
     end
 end
