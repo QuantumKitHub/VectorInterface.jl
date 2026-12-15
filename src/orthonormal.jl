@@ -56,7 +56,6 @@ Base.pop!(b::OrthonormalBasis) = pop!(b.basis)
 Base.push!(b::OrthonormalBasis{T}, q::T) where {T} = (push!(b.basis, q); return b)
 Base.empty!(b::OrthonormalBasis) = (empty!(b.basis); return b)
 Base.sizehint!(b::OrthonormalBasis, k::Int) = (sizehint!(b.basis, k); return b)
-Base.resize!(b::OrthonormalBasis, k::Int) = (resize!(b.basis, k); return b)
 
 # Multiplication methods with OrthonormalBasis
 function Base.:*(b::OrthonormalBasis, x::AbstractVector)
