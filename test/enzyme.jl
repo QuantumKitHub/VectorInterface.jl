@@ -204,3 +204,31 @@ end
     @test ws == ws0
     @test all(dxs .≈ 2 .* xs .+ 2 .* ws0)
 end
+
+struct Wrapped{V}
+    data::V
+    dim::Int
+end
+struct Indexed
+    x::Float64
+    idx::Vector{Int}
+end
+
+@testset "is_inactive recognizes shadows that share the primal's storage" begin
+    ext = Base.get_extension(VectorInterface, :VectorInterfaceEnzymeExt)
+    v = randn(4)
+    w = Wrapped(v, 4)
+    @test ext.shares_storage(w, w)
+    @test ext.shares_storage(Wrapped(v, 0), w)
+    @test !ext.shares_storage(Wrapped(zero(v), 0), w)
+    @test ext.shares_storage((Wrapped(v, 0), 0.0), (w, 1.0))
+    @test !ext.shares_storage((Wrapped(zero(v), 0), 0.0), (w, 1.0))
+    idx = [1, 2]
+    @test !ext.shares_storage(Indexed(0.0, idx), Indexed(1.0, idx))
+
+    config(runtime_activity) = Enzyme.EnzymeRules.RevConfig{true, true, 1, (false, false), runtime_activity, false}()
+    @test ext.is_inactive(config(true), Const(w))
+    @test ext.is_inactive(config(true), Duplicated(w, Wrapped(v, 0)))
+    @test !ext.is_inactive(config(true), Duplicated(w, Wrapped(zero(v), 0)))
+    @test !ext.is_inactive(config(false), Duplicated(w, Wrapped(v, 0)))
+end
