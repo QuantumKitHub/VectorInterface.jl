@@ -42,8 +42,7 @@ function _shares_fields(dx::T, x::T) where {T}
         isdefined(x, i) || return false
         fdx, fx = getfield(dx, i), getfield(x, i)
         (isbits(fx) || Enzyme.Compiler.guaranteed_const(Core.Typeof(fx))) && continue
-        shares_storage(fdx, fx) || return false
-        shared = true
+        shared |= shares_storage(fdx, fx)
     end
     return shared
 end
